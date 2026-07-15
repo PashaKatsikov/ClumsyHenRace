@@ -1,0 +1,240 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/game_assets.dart';
+import '../core/theme.dart';
+import 'menu_screen.dart';
+
+/// First screen shown at launch. Adapts to portrait/landscape, preloads all
+/// gameplay images and drives a left-to-right progress bar that only reaches
+/// 100% at the very moment before the game opens.
+class LoadingScreen extends StatefulWidget {
+  const LoadingScreen({super.key});
+
+  @override
+  State<LoadingScreen> createState() => _LoadingScreenState();
+}
+
+class _LoadingScreenState extends State<LoadingScreen> {
+  double _target = 0.06;
+  bool _launching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    final started = DateTime.now();
+
+    await GameImages.preload(onProgress: (p) {
+      if (!mounted) return;
+      // Real work maps to 8%..88%; the last stretch is reserved for launch.
+      setState(() => _target = 0.08 + p * 0.80);
+    });
+
+    // Keep the splash visible for a comfortable minimum so it never flashes.
+    final elapsed = DateTime.now().difference(started);
+    const minVisible = Duration(milliseconds: 1400);
+    if (elapsed < minVisible) {
+      await Future<void>.delayed(minVisible - elapsed);
+    }
+    if (!mounted) return;
+
+    // Snap to a full bar right before launch, then hold briefly so the player
+    // actually sees it complete.
+    setState(() {
+      _launching = true;
+      _target = 1.0;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
+
+    // Gameplay is strictly portrait from here on.
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]);
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (context, animation, secondary) => const MenuScreen(),
+        transitionsBuilder: (context, anim, secondary, child) =>
+            FadeTransition(opacity: anim, child: child),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isPortrait =
+        MediaQuery.of(context).orientation == Orientation.portrait;
+    final bg = isPortrait
+        ? AssetPaths.loadingVertical
+        : AssetPaths.loadingHorizontal;
+    final size = MediaQuery.of(context).size;
+    final shortest = size.shortestSide;
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(bg, fit: BoxFit.cover),
+          // Warm scrim so the logo and bar read on any background.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.10),
+                  Colors.black.withValues(alpha: 0.05),
+                  Colors.black.withValues(alpha: 0.45),
+                ],
+                stops: const [0, 0.55, 1],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isPortrait ? 32 : 80,
+                vertical: 24,
+              ),
+              child: Column(
+                children: [
+                  const Spacer(flex: 3),
+                  Image.asset(
+                    AssetPaths.logo,
+                    width: isPortrait ? shortest * 0.82 : shortest * 0.62,
+                    fit: BoxFit.contain,
+                  ),
+                  const Spacer(flex: 4),
+                  _LoadingText(launching: _launching),
+                  const SizedBox(height: 14),
+                  _WoodProgressBar(target: _target),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoadingText extends StatefulWidget {
+  const _LoadingText({required this.launching});
+  final bool launching;
+
+  @override
+  State<_LoadingText> createState() => _LoadingTextState();
+}
+
+class _LoadingTextState extends State<_LoadingText> {
+  Timer? _timer;
+  int _dots = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 380), (_) {
+      if (!mounted) return;
+      setState(() => _dots = (_dots + 1) % 4);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = widget.launching ? 'Ready' : 'Loading';
+    return OutlinedGameText(
+      '$label${'.' * _dots}',
+      fontSize: 26,
+      color: AppColors.cream,
+      strokeColor: AppColors.brownDark,
+      strokeWidth: 4,
+    );
+  }
+}
+
+class _WoodProgressBar extends StatelessWidget {
+  const _WoodProgressBar({required this.target});
+  final double target;
+
+  @override
+  Widget build(BuildContext context) {
+    const height = 26.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: AppColors.brownDark,
+            borderRadius: BorderRadius.circular(height),
+            border: Border.all(color: AppColors.brownDark, width: 3),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Stack(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.brown.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(height),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: target.clamp(0.0, 1.0)),
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOut,
+                    builder: (context, value, _) {
+                      return Container(
+                        width: (width - 8) * value,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [AppColors.yellow, AppColors.orange],
+                          ),
+                          borderRadius: BorderRadius.circular(height),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.orange.withValues(alpha: 0.6),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
