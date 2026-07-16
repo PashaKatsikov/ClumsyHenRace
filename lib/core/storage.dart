@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Lightweight persistence for progress, stars, best endless score and settings.
@@ -18,6 +20,8 @@ class Storage {
   static const _kBestChaos = 'best_chaos_score';
   static const _kHaptics = 'haptics_enabled';
   static const _kSeenTutorial = 'seen_tutorial';
+  static const _kGamesPlayed = 'games_played';
+  static const _kTotalDeliveries = 'total_deliveries';
 
   int starsForLevel(int levelId) => _prefs.getInt('$_kStarsPrefix$levelId') ?? 0;
 
@@ -63,5 +67,45 @@ class Storage {
       total += starsForLevel(i);
     }
     return total;
+  }
+
+  /// Number of levels that have been cleared at least once (1+ stars).
+  int levelsCompleted(int levelCount) {
+    var n = 0;
+    for (var i = 0; i < levelCount; i++) {
+      if (starsForLevel(i) > 0) n++;
+    }
+    return n;
+  }
+
+  /// Number of levels finished with a perfect 3-star rating.
+  int perfectLevels(int levelCount) {
+    var n = 0;
+    for (var i = 0; i < levelCount; i++) {
+      if (starsForLevel(i) >= 3) n++;
+    }
+    return n;
+  }
+
+  /// The level "Play Next Level" should open: the first unlocked level that
+  /// still has no stars, otherwise the furthest unlocked level.
+  int nextLevelId(int levelCount) {
+    final maxU = min(maxUnlockedLevel, levelCount - 1);
+    for (var i = 0; i <= maxU; i++) {
+      if (starsForLevel(i) == 0) return i;
+    }
+    return maxU;
+  }
+
+  // --- lifetime stats ---
+  int get gamesPlayed => _prefs.getInt(_kGamesPlayed) ?? 0;
+  int get totalDeliveries => _prefs.getInt(_kTotalDeliveries) ?? 0;
+
+  /// Record the end of a run (win or lose) for the Statistics screen.
+  Future<void> recordGameEnd({required int deliveries}) async {
+    await _prefs.setInt(_kGamesPlayed, gamesPlayed + 1);
+    if (deliveries > 0) {
+      await _prefs.setInt(_kTotalDeliveries, totalDeliveries + deliveries);
+    }
   }
 }

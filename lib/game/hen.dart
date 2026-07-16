@@ -58,6 +58,7 @@ class Hen {
     required this.lane,
     required this.color,
     this.isSmall = false,
+    this.isDramaHen = false,
   });
 
   final int id;
@@ -66,6 +67,12 @@ class Hen {
 
   /// Chaos-only "chick": drawn smaller and walks noticeably faster.
   final bool isSmall;
+
+  /// Chaos-only "star" hen: exactly once during its run (as it reaches the
+  /// crossing) it triggers a single cinematic slow-mo + shake. [dramaFired]
+  /// guards it so it can never happen more than once for this hen.
+  final bool isDramaHen;
+  bool dramaFired = false;
 
   double dist = 0; // pixels travelled from spawn
   bool stoppedByPlayer = false;

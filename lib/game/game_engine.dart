@@ -52,18 +52,17 @@ class GameEngine extends ChangeNotifier {
   // --- chaos special-effect tuning (deliberately rare treats) ---
   // Small, fast "chick": chance per chaos spawn, set from the difficulty.
   double _smallHenChance = 0;
+  // "Drama hen": chance per chaos spawn to become the hen that plays a single
+  // slow-mo + shake as it crosses. Set from the difficulty.
+  double _dramaHenChance = 0;
   // Somersault save: a rare lucky leap that turns an imminent crash into a
   // dodge. Gated by a cooldown so it never feels routine.
   static const double _somersaultChance = 0.15;
   static const double _somersaultCooldownTime = 6.0;
   double _somersaultCooldown = 0;
-  // Cinematic slow-mo + shake on a near miss: the rarest flourish of all.
-  // Only a genuinely tight pass qualifies, the per-frame chance is tiny, and a
-  // long cooldown keeps it a once-in-a-while surprise rather than a habit.
-  static const double _dramaChance = 0.004; // per frame while a tight pass lasts
-  static const double _dramaCooldownTime = 40.0;
-  static const double _dramaNearFactor = 1.28; // how close counts as "drama"
-  double _dramaCooldown = 0;
+  // Cinematic slow-mo + shake: handled exactly like the small "chick" — a hen
+  // has a small chance at spawn to become a "drama hen" and will then trigger
+  // the effect exactly once, when it reaches the crossing (see [_moveHens]).
 
   // Race-style start countdown (3 -> 2 -> 1 -> GO!).
   double countdown = 0;
@@ -107,6 +106,8 @@ class GameEngine extends ChangeNotifier {
     }
     _smallHenChance =
         mode == GameMode.chaos ? chaosDifficulty.smallHenChance : 0;
+    _dramaHenChance =
+        mode == GameMode.chaos ? chaosDifficulty.dramaHenChance : 0;
   }
 
   void setSize(Size newSize) {
@@ -189,7 +190,6 @@ class GameEngine extends ChangeNotifier {
     flash = 0;
     earnedStars = 0;
     _somersaultCooldown = 0;
-    _dramaCooldown = 0;
     countdown = 3.0;
     goFlash = 0;
     phase = GamePhase.running;
@@ -326,7 +326,17 @@ class GameEngine extends ChangeNotifier {
   void _spawnHen(LaneId laneId, {bool small = false}) {
     final lane = lanes[laneId];
     if (lane == null) return;
-    hens.add(Hen(id: _nextHenId++, lane: lane, color: laneId.color, isSmall: small));
+    // A drama hen uses the same rarity as the small chick and, once per run,
+    // will play a single slow-mo + shake as it crosses the intersection.
+    final dramaHen =
+        mode == GameMode.chaos && _rng.nextDouble() < _dramaHenChance;
+    hens.add(Hen(
+      id: _nextHenId++,
+      lane: lane,
+      color: laneId.color,
+      isSmall: small,
+      isDramaHen: dramaHen,
+    ));
   }
 
   void _moveHens(double dt) {
@@ -350,16 +360,28 @@ class GameEngine extends ChangeNotifier {
         continue;
       }
 
-      // Clumsy stumble handling.
+      // Drama hen: play its one and only slow-mo + shake as it reaches the
+      // crossing. [dramaFired] guarantees it happens at most once per hen.
+      if (hen.isDramaHen &&
+          !hen.dramaFired &&
+          (hen.position - center).distance < roadHalf) {
+        hen.dramaFired = true;
+        _triggerDrama();
+      }
+
+      // Clumsy stumble handling. [stumbleChance] is an expected rate PER SECOND
+      // (so we multiply by dt, not by dt*60 which was ~60x too frequent and made
+      // nearly every hen stumble). A long cooldown makes a second stumble on the
+      // same hen very unlikely, so it stays an occasional clumsy moment.
       if (hen.stumbleTimer > 0) {
         hen.stumbleTimer -= dt;
       } else {
         hen.stumbleCooldown -= dt;
         if (hen.stumbleCooldown <= 0 &&
             hen.isMoving &&
-            _rng.nextDouble() < stumbleChance * dt * 60) {
+            _rng.nextDouble() < stumbleChance * dt) {
           hen.stumbleTimer = 0.45;
-          hen.stumbleCooldown = 1.4 + _rng.nextDouble() * 1.6;
+          hen.stumbleCooldown = 3.0 + _rng.nextDouble() * 2.0;
           particles.dust(hen.position + Offset(0, henDrawH * 0.35));
         }
       }
@@ -432,10 +454,6 @@ class GameEngine extends ChangeNotifier {
 
   void _checkCollisions(double dt) {
     _somersaultCooldown = max(0, _somersaultCooldown - dt);
-    _dramaCooldown = max(0, _dramaCooldown - dt);
-
-    double nearestMiss = double.infinity;
-    Hen? missA;
 
     for (var i = 0; i < hens.length; i++) {
       final a = hens[i];
@@ -459,20 +477,8 @@ class GameEngine extends ChangeNotifier {
           }
           _crash(a, b);
           return;
-        } else if (d < r * _dramaNearFactor && d < nearestMiss) {
-          nearestMiss = d;
-          missA = a;
         }
       }
-    }
-
-    // Chaos: the rarest flourish — a cinematic slow-mo + shake on a near miss.
-    if (mode == GameMode.chaos &&
-        missA != null &&
-        _dramaCooldown <= 0 &&
-        _rng.nextDouble() < _dramaChance) {
-      _triggerDrama();
-      _dramaCooldown = _dramaCooldownTime;
     }
   }
 
@@ -551,10 +557,6 @@ class GameEngine extends ChangeNotifier {
     if (clock <= gold) return 3;
     if (clock <= silver) return 2;
     return 1;
-  }
-
-  void triggerLastDeliverySlowmo() {
-    _slowmoTimer = 0.35;
   }
 
   Color _colorOf(HenColor c) {

@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../core/game_assets.dart';
 import '../core/theme.dart';
+import '../widgets/app_background.dart';
 import '../widgets/game_button.dart';
 
-/// Illustrated, scrollable rules screen. Shown from the menu and automatically
-/// on the very first launch.
+/// Full-screen rules screen shown automatically on the very first launch.
+/// The in-app "How to Play" tab reuses [HowToPlayCards] directly.
 class HowToPlayScreen extends StatelessWidget {
   const HowToPlayScreen({super.key, this.firstRun = false});
 
@@ -15,88 +16,106 @@ class HowToPlayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(AssetPaths.bg, fit: BoxFit.cover),
-          Container(color: Colors.black.withValues(alpha: 0.45)),
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Row(
-                    children: [
-                      RoundIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => Navigator.of(context).pop(),
+      body: AppBackground(
+        scrim: 0.45,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    RoundIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: OutlinedGameText('How to Play', fontSize: 26),
                       ),
-                      Expanded(
-                        child: Center(
-                          child: OutlinedGameText('How to Play', fontSize: 26),
+                    ),
+                    const SizedBox(width: 52),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+                      children: [
+                        const HowToPlayCards(),
+                        const SizedBox(height: 18),
+                        GameButton(
+                          label: firstRun ? "LET'S PLAY!" : 'GOT IT',
+                          icon: Icons.check_rounded,
+                          onTap: () => Navigator.of(context).pop(),
                         ),
-                      ),
-                      const SizedBox(width: 52),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
-                    children: [
-                      _card(
-                        children: [
-                          _HenGoalRow(),
-                          const _Divider(),
-                          _StepRow(
-                            icon: Icons.touch_app_rounded,
-                            iconColor: AppColors.orange,
-                            title: 'Tap to Stop & Go',
-                            text:
-                                'Tap a hen to make it stop. Tap again to let it keep walking.',
-                          ),
-                          const _Divider(),
-                          _StepRow(
-                            icon: Icons.warning_amber_rounded,
-                            iconColor: AppColors.danger,
-                            title: 'Avoid Crashes',
-                            text:
-                                'Never let two hens meet in the crossing. Time their steps so they take turns.',
-                          ),
-                          const _Divider(),
-                          _StepRow(
-                            icon: Icons.sentiment_very_dissatisfied_rounded,
-                            iconColor: AppColors.brown,
-                            title: 'They\'re Clumsy!',
-                            text:
-                                'Hens randomly stumble and slow down. Plan a little ahead.',
-                          ),
-                          const _Divider(),
-                          _StepRow(
-                            icon: Icons.star_rounded,
-                            iconColor: AppColors.star,
-                            title: 'Earn 3 Stars',
-                            text:
-                                'Deliver every hen quickly and smoothly to earn all three stars.',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      _chaosCard(),
-                      const SizedBox(height: 18),
-                      GameButton(
-                        label: firstRun ? "LET'S PLAY!" : 'GOT IT',
-                        icon: Icons.check_rounded,
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// The illustrated rules content, reusable in both the first-run screen and the
+/// "How to Play" tab.
+class HowToPlayCards extends StatelessWidget {
+  const HowToPlayCards({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _rulesCard(),
+        const SizedBox(height: 18),
+        _chaosCard(),
+      ],
+    );
+  }
+
+  Widget _rulesCard() {
+    return _card(
+      children: [
+        _HenGoalRow(),
+        const _Divider(),
+        const _StepRow(
+          icon: Icons.touch_app_rounded,
+          iconColor: AppColors.orange,
+          title: 'Tap to Stop & Go',
+          text: 'Tap a hen to make it stop. Tap again to let it keep walking.',
+        ),
+        const _Divider(),
+        const _StepRow(
+          icon: Icons.warning_amber_rounded,
+          iconColor: AppColors.danger,
+          title: 'Avoid Crashes',
+          text:
+              'Never let two hens meet in the crossing. Time their steps so they take turns.',
+        ),
+        const _Divider(),
+        const _StepRow(
+          icon: Icons.sentiment_very_dissatisfied_rounded,
+          iconColor: AppColors.brown,
+          title: "They're Clumsy!",
+          text: 'Hens randomly stumble and slow down. Plan a little ahead.',
+        ),
+        const _Divider(),
+        const _StepRow(
+          icon: Icons.star_rounded,
+          iconColor: AppColors.star,
+          title: 'Earn 3 Stars',
+          text:
+              'Deliver every hen quickly and smoothly to earn all three stars.',
+        ),
+      ],
     );
   }
 

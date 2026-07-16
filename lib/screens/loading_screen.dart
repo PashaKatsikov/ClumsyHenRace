@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/game_assets.dart';
 import '../core/theme.dart';
-import 'menu_screen.dart';
+import 'root_tab_scaffold.dart';
 
 /// First screen shown at launch. Adapts to portrait/landscape, preloads all
 /// gameplay images and drives a left-to-right progress bar that only reaches
@@ -62,7 +62,7 @@ class _LoadingScreenState extends State<LoadingScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (context, animation, secondary) => const MenuScreen(),
+        pageBuilder: (context, animation, secondary) => const RootTabScaffold(),
         transitionsBuilder: (context, anim, secondary, child) =>
             FadeTransition(opacity: anim, child: child),
       ),
@@ -103,21 +103,31 @@ class _LoadingScreenState extends State<LoadingScreen> {
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: isPortrait ? 32 : 80,
-                vertical: 24,
+                vertical: isPortrait ? 24 : 14,
               ),
               child: Column(
                 children: [
-                  const Spacer(flex: 3),
-                  Image.asset(
-                    AssetPaths.logo,
-                    width: isPortrait ? shortest * 0.82 : shortest * 0.62,
-                    fit: BoxFit.contain,
+                  // The logo flexes to fill the available height so it can
+                  // shrink on short landscape screens without overflowing.
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              isPortrait ? shortest * 0.82 : shortest * 0.7,
+                        ),
+                        child: Image.asset(
+                          AssetPaths.logo,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
                   ),
-                  const Spacer(flex: 4),
+                  SizedBox(height: isPortrait ? 12 : 8),
                   _LoadingText(launching: _launching),
-                  const SizedBox(height: 14),
+                  SizedBox(height: isPortrait ? 14 : 10),
                   _WoodProgressBar(target: _target),
-                  const SizedBox(height: 24),
+                  SizedBox(height: isPortrait ? 24 : 8),
                 ],
               ),
             ),

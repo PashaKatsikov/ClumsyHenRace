@@ -6,6 +6,9 @@ class AssetPaths {
   AssetPaths._();
 
   static const String bg = 'assets/bg.jpg';
+  static const String bgGame = 'assets/bg_game.png';
+  static const String bgStats = 'assets/bg_stats.png';
+  static const String bgHow = 'assets/bg_how.png';
   static const String logo = 'assets/logo.webp';
   static const String loadingVertical = 'assets/loading_vertical_bg.jpg';
   static const String loadingHorizontal = 'assets/loading_horizontal_bg.jpg';

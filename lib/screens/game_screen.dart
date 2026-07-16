@@ -81,6 +81,7 @@ class _GameScreenState extends State<GameScreen>
   Future<void> _handleWin() async {
     Haptics.medium();
     if (!_size.isEmpty) _engine.particles.confettiRain(_size);
+    await Storage.instance.recordGameEnd(deliveries: _engine.delivered);
     if (widget.mode == GameMode.campaign) {
       final lvl = widget.levelId;
       await Storage.instance.setStarsForLevel(lvl, _engine.earnedStars);
@@ -91,6 +92,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Future<void> _handleLose() async {
+    await Storage.instance.recordGameEnd(deliveries: _engine.delivered);
     if (widget.mode == GameMode.chaos) {
       await Storage.instance
           .setBestChaosScore(widget.chaosDifficulty.name, _engine.score);

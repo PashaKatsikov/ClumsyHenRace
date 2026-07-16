@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'hen.dart';
@@ -26,6 +27,10 @@ extension ChaosDifficultyInfo on ChaosDifficulty {
 
   /// Chance a spawned hen is a small, fast chick.
   double get smallHenChance => this == ChaosDifficulty.easy ? 0.0 : 0.10;
+
+  /// Chance a spawned hen is a "drama hen" that plays one slow-mo + shake as it
+  /// crosses. Kept low so the flourish stays a rare treat.
+  double get dramaHenChance => this == ChaosDifficulty.easy ? 0.07 : 0.10;
 }
 
 /// Time-of-day chapters give the campaign a sense of progress and let us tint
@@ -101,208 +106,87 @@ class Level {
       spawns.isEmpty ? 0 : spawns.map((s) => s.time).reduce((a, b) => a > b ? a : b);
 }
 
-// Convenience aliases for compact level authoring.
-const _d = LaneId.down;
-const _u = LaneId.up;
-const _r = LaneId.right;
-const _l = LaneId.left;
-
-/// The hand-tuned campaign. Difficulty grows in three clear stages:
-/// 2 lanes (Morning) -> 3 lanes (Noon) -> 4 lanes (Sunset & Night), plus
-/// tighter timing, faster walking and (later) clumsy stumbles. Every level
-/// only spawns hens on its active lanes.
-const List<Level> kCampaign = [
-  // ---- Morning: 2 lanes (ginger + black) ----
-  Level(
-    id: 0,
-    title: 'First Cluck',
-    chapter: Chapter.morning,
-    laneCount: 2,
-    speed: 0.15,
-    stumbleChance: 0,
-    spawns: [Spawn(0.4, _d), Spawn(2.8, _r), Spawn(5.2, _d)],
-  ),
-  Level(
-    id: 1,
-    title: "Two's Company",
-    chapter: Chapter.morning,
-    laneCount: 2,
-    speed: 0.16,
-    stumbleChance: 0,
-    spawns: [Spawn(0.4, _d), Spawn(2.1, _r), Spawn(3.9, _d), Spawn(5.6, _r)],
-  ),
-  Level(
-    id: 2,
-    title: 'Morning Traffic',
-    chapter: Chapter.morning,
-    laneCount: 2,
-    speed: 0.17,
-    stumbleChance: 0,
-    spawns: [
-      Spawn(0.4, _d),
-      Spawn(1.7, _r),
-      Spawn(3.1, _d),
-      Spawn(4.5, _r),
-      Spawn(5.9, _d),
-    ],
-  ),
-  // ---- Noon: 3 lanes (adds white) ----
-  Level(
-    id: 3,
-    title: 'Enter the Whites',
-    chapter: Chapter.day,
-    laneCount: 3,
-    speed: 0.18,
-    stumbleChance: 0,
-    spawns: [
-      Spawn(0.4, _d),
-      Spawn(1.6, _r),
-      Spawn(2.9, _u),
-      Spawn(4.2, _d),
-      Spawn(5.5, _r),
-    ],
-  ),
-  Level(
-    id: 4,
-    title: 'Three-Way Stop',
-    chapter: Chapter.day,
-    laneCount: 3,
-    speed: 0.19,
-    stumbleChance: 0.02,
-    spawns: [
-      Spawn(0.3, _u),
-      Spawn(1.3, _r),
-      Spawn(2.3, _d),
-      Spawn(3.4, _u),
-      Spawn(4.4, _r),
-      Spawn(5.5, _d),
-    ],
-  ),
-  Level(
-    id: 5,
-    title: 'Noon Rush',
-    chapter: Chapter.day,
-    laneCount: 3,
-    speed: 0.20,
-    stumbleChance: 0.03,
-    spawns: [
-      Spawn(0.3, _d),
-      Spawn(1.0, _r),
-      Spawn(1.9, _u),
-      Spawn(2.9, _d),
-      Spawn(3.7, _r),
-      Spawn(4.7, _u),
-      Spawn(5.7, _d),
-    ],
-  ),
-  // ---- Sunset: 4 lanes (adds pink) ----
-  Level(
-    id: 6,
-    title: 'Full House',
-    chapter: Chapter.sunset,
-    laneCount: 4,
-    speed: 0.21,
-    stumbleChance: 0.03,
-    spawns: [
-      Spawn(0.4, _d),
-      Spawn(1.4, _r),
-      Spawn(2.4, _u),
-      Spawn(3.4, _l),
-      Spawn(4.5, _d),
-      Spawn(5.5, _r),
-    ],
-  ),
-  Level(
-    id: 7,
-    title: 'Golden Cross',
-    chapter: Chapter.sunset,
-    laneCount: 4,
-    speed: 0.22,
-    stumbleChance: 0.05,
-    spawns: [
-      Spawn(0.3, _r),
-      Spawn(1.0, _d),
-      Spawn(1.9, _l),
-      Spawn(2.7, _u),
-      Spawn(3.6, _r),
-      Spawn(4.4, _d),
-      Spawn(5.3, _l),
-    ],
-  ),
-  Level(
-    id: 8,
-    title: 'Sundown Scramble',
-    chapter: Chapter.sunset,
-    laneCount: 4,
-    speed: 0.23,
-    stumbleChance: 0.06,
-    spawns: [
-      Spawn(0.3, _d),
-      Spawn(0.9, _r),
-      Spawn(1.7, _u),
-      Spawn(2.4, _l),
-      Spawn(3.3, _d),
-      Spawn(4.1, _r),
-      Spawn(5.0, _u),
-      Spawn(5.8, _l),
-    ],
-  ),
-  // ---- Night: 4 lanes, fastest + clumsiest ----
-  Level(
-    id: 9,
-    title: 'Moonlit Madness',
-    chapter: Chapter.night,
-    laneCount: 4,
-    speed: 0.24,
-    stumbleChance: 0.07,
-    spawns: [
-      Spawn(0.3, _d),
-      Spawn(0.9, _r),
-      Spawn(1.5, _u),
-      Spawn(2.2, _l),
-      Spawn(3.0, _d),
-      Spawn(3.7, _r),
-      Spawn(4.5, _u),
-      Spawn(5.2, _l),
-    ],
-  ),
-  Level(
-    id: 10,
-    title: 'Night Shift',
-    chapter: Chapter.night,
-    laneCount: 4,
-    speed: 0.25,
-    stumbleChance: 0.09,
-    spawns: [
-      Spawn(0.3, _r),
-      Spawn(0.8, _d),
-      Spawn(1.5, _l),
-      Spawn(2.1, _u),
-      Spawn(2.9, _r),
-      Spawn(3.6, _d),
-      Spawn(4.3, _l),
-      Spawn(5.0, _u),
-      Spawn(5.8, _r),
-    ],
-  ),
-  Level(
-    id: 11,
-    title: 'The Big Race',
-    chapter: Chapter.night,
-    laneCount: 4,
-    speed: 0.26,
-    stumbleChance: 0.10,
-    spawns: [
-      Spawn(0.3, _d),
-      Spawn(0.8, _r),
-      Spawn(1.4, _u),
-      Spawn(1.9, _l),
-      Spawn(2.6, _d),
-      Spawn(3.2, _r),
-      Spawn(3.9, _u),
-      Spawn(4.5, _l),
-      Spawn(5.3, _d),
-      Spawn(6.0, _r),
-    ],
-  ),
+/// Fun, hand-picked names for the 50 campaign levels, grouped by chapter.
+const List<String> _kLevelTitles = [
+  // Morning (2 lanes) — 10
+  'First Cluck', "Two's Company", 'Morning Stroll', 'Dewy Dash', 'Sunrise Steps',
+  'Coop Wake-Up', 'Feather Shuffle', 'Early Birds', 'Barnyard Bustle',
+  "Rooster's Call",
+  // Noon (3 lanes) — 14
+  'Enter the Whites', "Three's a Crowd", 'Midday Muddle', 'Noon Rush',
+  'Crossing Guards', 'Cluck Traffic', 'Hen Highway', 'Peck Order',
+  'Sunny Standoff', 'Lunchtime Lanes', 'Busy Bantams', 'Corn Crossing',
+  'High Noon', 'Feathered Frenzy',
+  // Sunset (4 lanes) — 13
+  'Full House', 'Golden Cross', 'Amber Alley', 'Dusk Dash', 'Sunset Scramble',
+  'Four-Way Fuss', 'Copper Coop', 'Evening Express', 'Twilight Tangle',
+  'Crimson Crossing', 'Last Light', 'Roost Rush', 'Horizon Hustle',
+  // Night (4 lanes) — 13
+  'Moonlit Madness', 'Night Shift', 'Starlit Scramble', "Owl's Watch",
+  'Midnight Muddle', 'Lantern Lanes', 'Nocturnal Nerves', 'Coop After Dark',
+  'Silent Sprint', 'Moonbeam Melee', 'Graveyard Shift', 'Final Feathers',
+  'The Big Race',
 ];
+
+/// The full 50-level campaign, generated with a smooth, deterministic
+/// difficulty curve so every playthrough is identical. Difficulty grows in
+/// clear stages: 2 lanes (Morning) -> 3 lanes (Noon) -> 4 lanes (Sunset &
+/// Night), with tighter timing, faster walking and (later) clumsy stumbles.
+final List<Level> kCampaign = _buildCampaign();
+
+const int _kLevelCount = 50;
+
+List<Level> _buildCampaign() {
+  final levels = <Level>[];
+  for (var i = 0; i < _kLevelCount; i++) {
+    final chapter = i < 10
+        ? Chapter.morning
+        : i < 24
+            ? Chapter.day
+            : i < 37
+                ? Chapter.sunset
+                : Chapter.night;
+    final laneCount = i < 10
+        ? 2
+        : i < 24
+            ? 3
+            : 4;
+
+    final p = i / (_kLevelCount - 1); // 0..1 overall progress
+    final speed = double.parse((0.15 + p * 0.15).toStringAsFixed(3));
+    final stumble = p < 0.2
+        ? 0.0
+        : double.parse(((p - 0.2) * 0.16).clamp(0.0, 0.11).toStringAsFixed(3));
+    final henCount = 3 + (p * 11).round(); // 3..14
+
+    final active = activeLanesFor(laneCount);
+    final interval = 1.5 - p * 0.9; // seconds between spawns: 1.5 -> 0.6
+    final rng = Random(1000 + i); // deterministic per level
+
+    final spawns = <Spawn>[];
+    var t = 0.45;
+    LaneId? last;
+    for (var h = 0; h < henCount; h++) {
+      var lane = active[rng.nextInt(active.length)];
+      // Keep crossings frequent: mostly avoid two hens in a row on one lane.
+      if (lane == last && active.length > 1 && rng.nextDouble() < 0.7) {
+        final others = active.where((l) => l != last).toList();
+        lane = others[rng.nextInt(others.length)];
+      }
+      last = lane;
+      spawns.add(Spawn(double.parse(t.toStringAsFixed(2)), lane));
+      t += interval * (0.8 + rng.nextDouble() * 0.5);
+    }
+
+    levels.add(Level(
+      id: i,
+      title: _kLevelTitles[i],
+      chapter: chapter,
+      laneCount: laneCount,
+      speed: speed,
+      stumbleChance: stumble,
+      spawns: spawns,
+    ));
+  }
+  return levels;
+}
