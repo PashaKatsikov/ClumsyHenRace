@@ -37,6 +37,23 @@ dependencies:
   webview_flutter: ^4.14.1
   shared_preferences: ^2.5.5
 
+  # ── Relay (gray flow) — attribution & push: do not downgrade
+  appsflyer_sdk: ^6.18.0
+  app_tracking_transparency: ^2.0.7
+  firebase_core: ^4.12.1
+  firebase_messaging: ^16.4.3
+  firebase_app_check: ^0.4.5+2
+
+  # ── Relay support stack
+  # 7.1+ requires Xcode 26.1 for NWPath.isUltraConstrained.
+  connectivity_plus: '>=7.0.0 <7.1.0'
+  http: ^1.6.0
+  # 12.4+ calls an Xcode 26.1-only NSProcessInfo selector.
+  device_info_plus: 12.3.0
+  flutter_secure_storage: ^10.3.1
+  webview_flutter_wkwebview: ^3.26.0
+  url_launcher: ^6.3.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -60,8 +77,14 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # The relay flow links Firebase into a Notification Service Extension via
+  # CocoaPods, so plugins are managed by CocoaPods (not Swift Package Manager).
+  config:
+    enable-swift-package-manager: false
+
   assets:
     - assets/
+    - assets/additional_assets/
 
 flutter_launcher_icons:
   image_path: "assets/icon.png"

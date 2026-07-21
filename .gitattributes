@@ -1,0 +1,2 @@
+# Preserve Xcode project bytes exactly (no CRLF/LF normalization, no BOM).
+*.pbxproj binary

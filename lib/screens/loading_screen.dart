@@ -5,13 +5,25 @@ import 'package:flutter/services.dart';
 
 import '../core/game_assets.dart';
 import '../core/theme.dart';
+import '../relay/core/relay_models.dart';
+import '../relay/lane_router.dart';
+import '../relay/pages/consent_screen.dart';
+import '../relay/pages/no_link_screen.dart';
+import '../relay/pages/portal_view.dart';
 import 'root_tab_scaffold.dart';
 
 /// First screen shown at launch. Adapts to portrait/landscape, preloads all
 /// gameplay images and drives a left-to-right progress bar that only reaches
-/// 100% at the very moment before the game opens.
+/// 100% at the very moment before routing.
+///
+/// While the splash is visible, the relay [LaneRouter] runs the
+/// attribution → config pipeline in the background. Organic / unattributed
+/// users (and App Store reviewers) route straight into the game exactly as
+/// before; attributed users route into the gray portal instead.
 class LoadingScreen extends StatefulWidget {
-  const LoadingScreen({super.key});
+  const LoadingScreen({super.key, this.router});
+
+  final LaneRouter? router;
 
   @override
   State<LoadingScreen> createState() => _LoadingScreenState();
@@ -20,6 +32,7 @@ class LoadingScreen extends StatefulWidget {
 class _LoadingScreenState extends State<LoadingScreen> {
   double _target = 0.06;
   bool _launching = false;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -29,6 +42,10 @@ class _LoadingScreenState extends State<LoadingScreen> {
 
   Future<void> _boot() async {
     final started = DateTime.now();
+
+    // Kick off the relay decision in parallel with asset preload so the game
+    // path is not delayed beyond the network round-trip it already needs.
+    final decision = _resolveLane();
 
     await GameImages.preload(onProgress: (p) {
       if (!mounted) return;
@@ -51,22 +68,86 @@ class _LoadingScreenState extends State<LoadingScreen> {
       _target = 1.0;
     });
     await Future<void>.delayed(const Duration(milliseconds: 650));
-    if (!mounted) return;
 
-    // Gameplay is strictly portrait from here on.
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-    ]);
+    final target = await decision;
     if (!mounted) return;
+    await _open(target);
+  }
 
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (context, animation, secondary) => const RootTabScaffold(),
-        transitionsBuilder: (context, anim, secondary, child) =>
-            FadeTransition(opacity: anim, child: child),
-      ),
-    );
+  Future<LaneTarget> _resolveLane() async {
+    final router = widget.router;
+    if (router == null) return const NativeLane();
+    try {
+      return await router.decide(onProgress: (_) {});
+    } catch (_) {
+      return const NativeLane();
+    }
+  }
+
+  Future<void> _open(LaneTarget target) async {
+    if (_navigated) return;
+    _navigated = true;
+    final router = widget.router;
+
+    // Organic / gate disabled → the game, exactly as the standalone build.
+    if (target is NativeLane || router == null) {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+      ]);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 500),
+          pageBuilder: (context, animation, secondary) =>
+              const RootTabScaffold(),
+          transitionsBuilder: (context, anim, secondary, child) =>
+              FadeTransition(opacity: anim, child: child),
+        ),
+      );
+      return;
+    }
+
+    if (target is OfflineLane) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => NoLinkScreen(
+            probe: router.probe,
+            retryBuilder: (_) => LoadingScreen(router: router),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (target is PortalLane) {
+      Widget portalBuilder(BuildContext _) => PortalView(
+        url: target.url,
+        coldLaunch: target.coldLaunch,
+        store: router.store,
+        probe: router.probe,
+        beacon: router.beacon,
+        agent: router.agent,
+      );
+
+      if (router.store.shouldShowPushInvite &&
+          await router.beacon.canOfferPermission()) {
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ConsentScreen(
+              store: router.store,
+              beacon: router.beacon,
+              nextBuilder: portalBuilder,
+            ),
+          ),
+        );
+      } else {
+        if (!mounted) return;
+        Navigator.of(
+          context,
+        ).pushReplacement(MaterialPageRoute<void>(builder: portalBuilder));
+      }
+    }
   }
 
   @override
