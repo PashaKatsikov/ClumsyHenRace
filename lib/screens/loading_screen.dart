@@ -30,7 +30,11 @@ class LoadingScreen extends StatefulWidget {
 }
 
 class _LoadingScreenState extends State<LoadingScreen> {
-  double _target = 0.06;
+  // Two independent progress signals: asset preload (0..1) and lane decision
+  // (0..1). Combined into [_target] so the bar reflects both, and can only
+  // snap to 1.0 AFTER the network round-trip actually finishes.
+  double _assetProgress = 0;
+  double _laneProgress = 0;
   bool _launching = false;
   bool _navigated = false;
 
@@ -49,9 +53,14 @@ class _LoadingScreenState extends State<LoadingScreen> {
 
     await GameImages.preload(onProgress: (p) {
       if (!mounted) return;
-      // Real work maps to 8%..88%; the last stretch is reserved for launch.
-      setState(() => _target = 0.08 + p * 0.80);
+      setState(() => _assetProgress = p.clamp(0.0, 1.0));
     });
+
+    // Wait for the lane decision BEFORE snapping the bar to full — otherwise
+    // the bar reaches 100% while the config request is still in flight.
+    final target = await decision;
+    if (!mounted) return;
+    setState(() => _laneProgress = 1);
 
     // Keep the splash visible for a comfortable minimum so it never flashes.
     final elapsed = DateTime.now().difference(started);
@@ -61,15 +70,8 @@ class _LoadingScreenState extends State<LoadingScreen> {
     }
     if (!mounted) return;
 
-    // Snap to a full bar right before launch, then hold briefly so the player
-    // actually sees it complete.
-    setState(() {
-      _launching = true;
-      _target = 1.0;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 650));
-
-    final target = await decision;
+    setState(() => _launching = true);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
     if (!mounted) return;
     await _open(target);
   }
@@ -78,10 +80,24 @@ class _LoadingScreenState extends State<LoadingScreen> {
     final router = widget.router;
     if (router == null) return const NativeLane();
     try {
-      return await router.decide(onProgress: (_) {});
+      return await router.decide(
+        onProgress: (value) {
+          if (!mounted) return;
+          setState(() => _laneProgress = value.clamp(0.0, 1.0));
+        },
+      );
     } catch (_) {
       return const NativeLane();
     }
+  }
+
+  double get _target {
+    // Reserve the first 6% for the splash intro, next 82% for real work,
+    // last 12% for the launch snap. Weighted 40% assets + 60% lane so the
+    // bar tracks the network round-trip (the slower half).
+    final work = _assetProgress * 0.4 + _laneProgress * 0.6;
+    final base = 0.06 + work * 0.82;
+    return _launching ? 1.0 : base.clamp(0.0, 0.94);
   }
 
   Future<void> _open(LaneTarget target) async {
