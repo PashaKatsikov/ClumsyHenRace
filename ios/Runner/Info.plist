@@ -39,11 +39,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Clumsy Hen Race opens the camera when you take a photo for your player card in Statistics.</string>
+	<string>Snap a photo with the camera to pin onto your race bib on the Stats screen. The picture is kept only on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Clumsy Hen Race opens your library when you pick a photo for your player card in Statistics.</string>
+	<string>Choose a picture from your library to pin onto your race bib on the Stats screen. The picture is kept only on this device.</string>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Your device identifier helps us understand which Clumsy Hen Race campaigns bring players to the game.</string>
+	<string>Turn this on to let us match your install to the ad you tapped, so we know which promotions are worth running again.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

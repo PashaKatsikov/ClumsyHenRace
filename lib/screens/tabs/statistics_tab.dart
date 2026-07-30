@@ -5,7 +5,7 @@ import '../../core/storage.dart';
 import '../../core/theme.dart';
 import '../../game/level.dart';
 import '../../widgets/app_background.dart';
-import '../../widgets/player_avatar_card.dart';
+import '../../widgets/race_bib_card.dart';
 
 /// The "Statistics" tab: a friendly overview of the player's progress.
 class StatisticsTab extends StatelessWidget {
@@ -34,7 +34,7 @@ class StatisticsTab extends StatelessWidget {
               children: [
                 Center(child: OutlinedGameText('Statistics', fontSize: 32)),
                 const SizedBox(height: 20),
-                const PlayerAvatarCard(),
+                const RaceBibCard(),
                 const SizedBox(height: 16),
                 _card(
                   title: 'Campaign',

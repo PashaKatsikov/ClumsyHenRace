@@ -16,7 +16,7 @@ class ChimeCenter {
 
   /// APNs hands the token over asynchronously after registration; polling is
   /// the only way to know it landed before asking FCM for its own token.
-  static const int _apnsPollsAtLaunch = 5;
+  static const int _apnsPollsAtLaunch = 6;
   static const int _apnsPollsAfterGrant = 9;
   static const Duration _apnsPollStep = Duration(milliseconds: 720);
   static const Duration _initialMessageBudget = Duration(milliseconds: 5300);

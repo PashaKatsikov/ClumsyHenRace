@@ -36,5 +36,5 @@ only work on a real device — the simulator cannot deliver any of them.
   card).
 - `lib/core/` — persistence, theming, haptics and asset paths.
 - `lib/coop/` — launch routing, campaign attribution and notifications.
-- `tool/pack_coop_values.dart` — regenerates the packed values in
+- `tool/build_coop_bundle.dart` — rebuilds the settings bundle read by
   `lib/coop/coop_settings.dart`.

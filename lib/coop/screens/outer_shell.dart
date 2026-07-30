@@ -57,7 +57,7 @@ class _OuterShellState extends State<OuterShell> with WidgetsBindingObserver {
   static const Duration _postLoadNudge = Duration(milliseconds: 1120);
 
   /// How many times a redirect loop is re-entered before giving up.
-  static const int _redirectCeiling = 2;
+  static const int _redirectCeiling = 4;
 
   static const Set<String> _inlineSchemes = <String>{
     'http',

@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:clumsy_hen_race/coop/coop_settings.dart';
 
-/// Guards the packed values against a mask change in
-/// `lib/coop/secrets/packed_values.dart` that was not mirrored in
-/// `tool/pack_coop_values.dart` (or the other way round). A silent mismatch
-/// would leave the layer dormant with no visible error.
+/// Guards the settings bundle in `lib/coop/secrets/coop_bundle.dart` against a
+/// stale rebuild: if `tool/build_coop_bundle.dart` was edited but its output
+/// was not pasted back, these expectations fail instead of the layer silently
+/// going dormant.
 void main() {
   test('packed settings unpack to their expected values', () {
     expect(

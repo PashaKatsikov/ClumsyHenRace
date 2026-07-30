@@ -8,37 +8,45 @@ import '../core/haptics.dart';
 import '../core/storage.dart';
 import '../core/theme.dart';
 
-/// Player card at the top of the Statistics tab: a portrait the player can
-/// shoot with the camera or pick from their library, plus their farm name.
+/// The player's race bib, shown on the Statistics tab.
 ///
-/// The picked image is copied into the app's documents directory, because the
-/// file the picker hands back lives in a temporary folder the system may clear.
-class PlayerAvatarCard extends StatefulWidget {
-  const PlayerAvatarCard({super.key});
+/// A bib is the numbered card a racer pins on before a start; here the player
+/// pins their own photo onto it, shot with the camera or picked from the
+/// library. The picked image is copied into the app's documents directory —
+/// the file the picker returns lives in a temp folder the system may clear.
+class RaceBibCard extends StatefulWidget {
+  const RaceBibCard({super.key});
 
   @override
-  State<PlayerAvatarCard> createState() => _PlayerAvatarCardState();
+  State<RaceBibCard> createState() => _RaceBibCardState();
 }
 
-class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
-  static const double _size = 92;
+class _RaceBibCardState extends State<RaceBibCard> {
+  static const double _photoSize = 96;
   static const int _maxEdge = 720;
 
   final ImagePicker _picker = ImagePicker();
-  String? _portraitPath;
+  String? _photoPath;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    final stored = Storage.instance.playerPortraitPath;
-    if (stored != null && File(stored).existsSync()) _portraitPath = stored;
+    final stored = Storage.instance.bibPhotoPath;
+    if (stored != null && File(stored).existsSync()) _photoPath = stored;
   }
 
-  Future<void> _choosePortrait() async {
+  /// A stable-feeling bib number derived from how far the racer has come, so
+  /// the card reads like a real start-list entry instead of a blank frame.
+  String get _bibNumber {
+    final runs = Storage.instance.gamesPlayed;
+    return (7 + runs % 92).toString().padLeft(2, '0');
+  }
+
+  Future<void> _editPhoto() async {
     if (_busy) return;
     Haptics.selection();
-    final source = await showModalBottomSheet<_PortraitAction>(
+    final choice = await showModalBottomSheet<_BibChoice>(
       context: context,
       backgroundColor: AppColors.cream,
       shape: const RoundedRectangleBorder(
@@ -52,46 +60,44 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
             _sheetTile(
               sheetContext,
               Icons.photo_camera_rounded,
-              'Take a photo',
-              _PortraitAction.camera,
+              'Snap a bib photo',
+              _BibChoice.camera,
             ),
             _sheetTile(
               sheetContext,
-              Icons.photo_library_rounded,
-              'Choose from library',
-              _PortraitAction.library,
+              Icons.collections_rounded,
+              'Pick from library',
+              _BibChoice.library,
             ),
-            if (_portraitPath != null)
+            if (_photoPath != null)
               _sheetTile(
                 sheetContext,
                 Icons.delete_outline_rounded,
-                'Remove photo',
-                _PortraitAction.clear,
+                'Clear bib photo',
+                _BibChoice.clear,
               ),
             const SizedBox(height: 8),
           ],
         ),
       ),
     );
-    if (source == null || !mounted) return;
+    if (choice == null || !mounted) return;
 
-    if (source == _PortraitAction.clear) {
-      await Storage.instance.setPlayerPortraitPath(null);
+    if (choice == _BibChoice.clear) {
+      await Storage.instance.setBibPhotoPath(null);
       if (!mounted) return;
-      setState(() => _portraitPath = null);
+      setState(() => _photoPath = null);
       return;
     }
 
     setState(() => _busy = true);
-    final saved = await _capture(
-      source == _PortraitAction.camera
-          ? ImageSource.camera
-          : ImageSource.gallery,
+    final saved = await _importFrom(
+      choice == _BibChoice.camera ? ImageSource.camera : ImageSource.gallery,
     );
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (saved != null) _portraitPath = saved;
+      if (saved != null) _photoPath = saved;
     });
   }
 
@@ -99,7 +105,7 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
     BuildContext sheetContext,
     IconData icon,
     String label,
-    _PortraitAction action,
+    _BibChoice choice,
   ) {
     return ListTile(
       leading: Icon(icon, color: AppColors.orange),
@@ -110,11 +116,11 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
           fontWeight: FontWeight.w800,
         ),
       ),
-      onTap: () => Navigator.of(sheetContext).pop(action),
+      onTap: () => Navigator.of(sheetContext).pop(choice),
     );
   }
 
-  Future<String?> _capture(ImageSource source) async {
+  Future<String?> _importFrom(ImageSource source) async {
     try {
       final shot = await _picker.pickImage(
         source: source,
@@ -126,13 +132,12 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
 
       final home = await getApplicationDocumentsDirectory();
       final target = File(
-        '${home.path}/player_portrait_'
-        '${DateTime.now().millisecondsSinceEpoch}.jpg',
+        '${home.path}/race_bib_${DateTime.now().millisecondsSinceEpoch}.jpg',
       );
       await target.writeAsBytes(await shot.readAsBytes(), flush: true);
 
-      final previous = Storage.instance.playerPortraitPath;
-      await Storage.instance.setPlayerPortraitPath(target.path);
+      final previous = Storage.instance.bibPhotoPath;
+      await Storage.instance.setBibPhotoPath(target.path);
       if (previous != null && previous != target.path) {
         try {
           await File(previous).delete();
@@ -140,14 +145,14 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
       }
       return target.path;
     } catch (_) {
-      // A cancelled or denied pick just leaves the current portrait in place.
+      // A cancelled or denied pick just leaves the current photo in place.
       return null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final portrait = _portraitPath;
+    final photo = _photoPath;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -165,15 +170,15 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
       child: Row(
         children: <Widget>[
           GestureDetector(
-            onTap: _choosePortrait,
+            onTap: _editPhoto,
             child: Stack(
               alignment: Alignment.bottomRight,
               children: <Widget>[
                 Container(
-                  width: _size,
-                  height: _size,
+                  width: _photoSize,
+                  height: _photoSize,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(16),
                     color: AppColors.brown.withValues(alpha: 0.18),
                     border: Border.all(color: AppColors.brownDark, width: 3),
                   ),
@@ -188,18 +193,18 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
                             ),
                           ),
                         )
-                      : portrait == null
+                      : photo == null
                           ? const Icon(
-                              Icons.person_rounded,
-                              size: 46,
+                              Icons.add_a_photo_rounded,
+                              size: 40,
                               color: AppColors.brown,
                             )
                           : Image.file(
-                              File(portrait),
+                              File(photo),
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const Icon(
-                                Icons.person_rounded,
-                                size: 46,
+                                Icons.add_a_photo_rounded,
+                                size: 40,
                                 color: AppColors.brown,
                               ),
                             ),
@@ -211,7 +216,7 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.photo_camera_rounded,
+                    Icons.edit_rounded,
                     size: 15,
                     color: Colors.white,
                   ),
@@ -224,19 +229,34 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                const OutlinedGameText(
-                  'Farm Keeper',
-                  fontSize: 20,
-                  color: AppColors.orange,
-                  strokeColor: AppColors.brownDark,
-                  strokeWidth: 3.5,
-                  textAlign: TextAlign.left,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: <Widget>[
+                    const OutlinedGameText(
+                      'Race Bib',
+                      fontSize: 20,
+                      color: AppColors.orange,
+                      strokeColor: AppColors.brownDark,
+                      strokeWidth: 3.5,
+                      textAlign: TextAlign.left,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '#$_bibNumber',
+                      style: const TextStyle(
+                        color: AppColors.brownDark,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  portrait == null
-                      ? 'Add a photo to your player card.'
-                      : 'Tap your photo to change it.',
+                  photo == null
+                      ? 'Pin a photo to your race bib.'
+                      : 'Tap the bib to swap your photo.',
                   style: TextStyle(
                     color: AppColors.brownDark.withValues(alpha: 0.85),
                     fontWeight: FontWeight.w700,
@@ -252,4 +272,4 @@ class _PlayerAvatarCardState extends State<PlayerAvatarCard> {
   }
 }
 
-enum _PortraitAction { camera, library, clear }
+enum _BibChoice { camera, library, clear }

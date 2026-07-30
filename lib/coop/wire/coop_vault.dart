@@ -19,65 +19,11 @@ class CoopVault {
   static const String _kCurrentDest = 'coop.dest.current';
   static const String _kQueuedDest = 'coop.dest.queued';
 
-  /// Keys written by builds shipped before this layout. Carried over once on
-  /// first launch after the update so an existing install keeps its trail
-  /// instead of being treated as a brand-new one.
-  static const Map<String, String> _inheritedFlags = <String, String>{
-    'chr.lane.route': _kTrail,
-    'chr.lane.expiry': _kTrailUntil,
-    'chr.lane.invite.after': _kInviteResume,
-    'chr.lane.push.allowed': _kChimeGranted,
-    'chr.lane.push.os_denied': _kChimeBlocked,
-  };
-  static const Map<String, String> _inheritedSecrets = <String, String>{
-    'chr.lane.secure.destination': _kCurrentDest,
-    'chr.lane.secure.pending': _kQueuedDest,
-  };
-
   final FlutterSecureStorage _keychain = const FlutterSecureStorage();
   late SharedPreferences _flags;
 
   Future<void> open() async {
     _flags = await SharedPreferences.getInstance();
-    await _inherit();
-  }
-
-  Future<void> _inherit() async {
-    final carriedSomething =
-        _inheritedFlags.keys.any(_flags.containsKey);
-
-    for (final entry in _inheritedFlags.entries) {
-      if (!_flags.containsKey(entry.key)) continue;
-      if (!_flags.containsKey(entry.value)) {
-        final carried = _flags.get(entry.key);
-        if (carried is String) await _flags.setString(entry.value, carried);
-        if (carried is int) await _flags.setInt(entry.value, carried);
-        if (carried is bool) await _flags.setBool(entry.value, carried);
-      }
-      await _flags.remove(entry.key);
-    }
-    for (final entry in _inheritedSecrets.entries) {
-      try {
-        final carried = await _keychain.read(key: entry.key);
-        if (carried == null) continue;
-        if (await _keychain.read(key: entry.value) == null) {
-          await _keychain.write(key: entry.value, value: carried);
-        }
-        await _keychain.delete(key: entry.key);
-      } catch (_) {
-        // A keychain hiccup must never block startup.
-      }
-    }
-
-    // Older builds did not record when a destination was cached. Treat the
-    // upgrade as the moment it was stored, so a still-valid destination is not
-    // discarded just because its age is unknown.
-    if (carriedSomething && !_flags.containsKey(_kStoredAt)) {
-      await _flags.setInt(
-        _kStoredAt,
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      );
-    }
   }
 
   CoopTrail get trail => CoopTrail.read(_flags.getString(_kTrail));
