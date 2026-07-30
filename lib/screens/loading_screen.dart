@@ -3,40 +3,43 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../coop/model/trail.dart';
+import '../coop/screens/chime_invite.dart';
+import '../coop/screens/outer_shell.dart';
+import '../coop/screens/signal_lost.dart';
+import '../coop/trail_planner.dart';
 import '../core/game_assets.dart';
 import '../core/theme.dart';
-import '../relay/core/relay_models.dart';
-import '../relay/lane_router.dart';
-import '../relay/pages/consent_screen.dart';
-import '../relay/pages/no_link_screen.dart';
-import '../relay/pages/portal_view.dart';
 import 'root_tab_scaffold.dart';
 
 /// First screen shown at launch. Adapts to portrait/landscape, preloads all
 /// gameplay images and drives a left-to-right progress bar that only reaches
 /// 100% at the very moment before routing.
 ///
-/// While the splash is visible, the relay [LaneRouter] runs the
-/// attribution → config pipeline in the background. Organic / unattributed
-/// users (and App Store reviewers) route straight into the game exactly as
-/// before; attributed users route into the gray portal instead.
+/// While the splash is visible the [TrailPlanner] resolves where this launch
+/// belongs. Organic and unattributed installs (and App Store reviewers) go
+/// straight into the game exactly as a standalone build would.
 class LoadingScreen extends StatefulWidget {
-  const LoadingScreen({super.key, this.router});
+  const LoadingScreen({super.key, this.planner});
 
-  final LaneRouter? router;
+  final TrailPlanner? planner;
 
   @override
   State<LoadingScreen> createState() => _LoadingScreenState();
 }
 
 class _LoadingScreenState extends State<LoadingScreen> {
-  // Two independent progress signals: asset preload (0..1) and lane decision
-  // (0..1). Combined into [_target] so the bar reflects both, and can only
-  // snap to 1.0 AFTER the network round-trip actually finishes.
-  double _assetProgress = 0;
-  double _laneProgress = 0;
-  bool _launching = false;
-  bool _navigated = false;
+  /// Shortest time the splash stays up, so it never flashes past.
+  static const Duration _minimumOnScreen = Duration(milliseconds: 1650);
+  static const Duration _handOffPause = Duration(milliseconds: 420);
+
+  // Two independent progress signals: asset preload (0..1) and the launch
+  // decision (0..1). Combined in [_target] so the bar reflects both and can
+  // only snap to full AFTER the network round-trip has actually finished.
+  double _assetShare = 0;
+  double _planShare = 0;
+  bool _handingOff = false;
+  bool _routed = false;
 
   @override
   void initState() {
@@ -45,125 +48,126 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 
   Future<void> _boot() async {
-    final started = DateTime.now();
+    final startedAt = DateTime.now();
 
-    // Kick off the relay decision in parallel with asset preload so the game
-    // path is not delayed beyond the network round-trip it already needs.
-    final decision = _resolveLane();
+    // Runs alongside the asset preload so the game path is never delayed
+    // beyond the round-trip it already has to make.
+    final pending = _resolveStop();
 
-    await GameImages.preload(onProgress: (p) {
+    await GameImages.preload(onProgress: (value) {
       if (!mounted) return;
-      setState(() => _assetProgress = p.clamp(0.0, 1.0));
+      setState(() => _assetShare = value.clamp(0.0, 1.0));
     });
 
-    // Wait for the lane decision BEFORE snapping the bar to full — otherwise
-    // the bar reaches 100% while the config request is still in flight.
-    final target = await decision;
+    final stop = await pending;
     if (!mounted) return;
-    setState(() => _laneProgress = 1);
+    setState(() => _planShare = 1);
 
-    // Keep the splash visible for a comfortable minimum so it never flashes.
-    final elapsed = DateTime.now().difference(started);
-    const minVisible = Duration(milliseconds: 1400);
-    if (elapsed < minVisible) {
-      await Future<void>.delayed(minVisible - elapsed);
+    final elapsed = DateTime.now().difference(startedAt);
+    if (elapsed < _minimumOnScreen) {
+      await Future<void>.delayed(_minimumOnScreen - elapsed);
     }
     if (!mounted) return;
 
-    setState(() => _launching = true);
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    setState(() => _handingOff = true);
+    await Future<void>.delayed(_handOffPause);
     if (!mounted) return;
-    await _open(target);
+    await _routeTo(stop);
   }
 
-  Future<LaneTarget> _resolveLane() async {
-    final router = widget.router;
-    if (router == null) return const NativeLane();
+  Future<TrailStop> _resolveStop() async {
+    final planner = widget.planner;
+    if (planner == null) return const NestStop();
     try {
-      return await router.decide(
-        onProgress: (value) {
+      return await planner.plan(
+        report: (value) {
           if (!mounted) return;
-          setState(() => _laneProgress = value.clamp(0.0, 1.0));
+          setState(() => _planShare = value.clamp(0.0, 1.0));
         },
       );
     } catch (_) {
-      return const NativeLane();
+      return const NestStop();
     }
   }
 
   double get _target {
-    // Reserve the first 6% for the splash intro, next 82% for real work,
-    // last 12% for the launch snap. Weighted 40% assets + 60% lane so the
-    // bar tracks the network round-trip (the slower half).
-    final work = _assetProgress * 0.4 + _laneProgress * 0.6;
-    final base = 0.06 + work * 0.82;
-    return _launching ? 1.0 : base.clamp(0.0, 0.94);
+    // First 5% is the intro, the next 85% is real work, the rest is the
+    // hand-off snap. The plan carries more weight than the preload because the
+    // network round-trip is the slower half.
+    final work = _assetShare * 0.35 + _planShare * 0.65;
+    final base = 0.05 + work * 0.85;
+    return _handingOff ? 1.0 : base.clamp(0.0, 0.94);
   }
 
-  Future<void> _open(LaneTarget target) async {
-    if (_navigated) return;
-    _navigated = true;
-    final router = widget.router;
+  Future<void> _routeTo(TrailStop stop) async {
+    if (_routed) return;
+    _routed = true;
 
-    // Organic / gate disabled → the game, exactly as the standalone build.
-    if (target is NativeLane || router == null) {
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.portraitUp,
-      ]);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 500),
-          pageBuilder: (context, animation, secondary) =>
-              const RootTabScaffold(),
-          transitionsBuilder: (context, anim, secondary, child) =>
-              FadeTransition(opacity: anim, child: child),
-        ),
-      );
+    final planner = widget.planner;
+    if (planner == null) {
+      await _enterGame();
       return;
     }
 
-    if (target is OfflineLane) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => NoLinkScreen(
-            probe: router.probe,
-            retryBuilder: (_) => LoadingScreen(router: router),
-          ),
-        ),
-      );
-      return;
-    }
+    Widget nest(BuildContext _) => const RootTabScaffold();
 
-    if (target is PortalLane) {
-      Widget portalBuilder(BuildContext _) => PortalView(
-        url: target.url,
-        coldLaunch: target.coldLaunch,
-        store: router.store,
-        probe: router.probe,
-        beacon: router.beacon,
-        agent: router.agent,
-      );
+    switch (stop) {
+      case NestStop():
+        await _enterGame();
 
-      if (router.store.shouldShowPushInvite &&
-          await router.beacon.canOfferPermission()) {
+      case AdriftStop():
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
-            builder: (_) => ConsentScreen(
-              store: router.store,
-              beacon: router.beacon,
-              nextBuilder: portalBuilder,
+            builder: (_) => SignalLostPage(
+              sensor: planner.sensor,
+              nestBuilder: nest,
+              retryBuilder: (_) => LoadingScreen(planner: planner),
             ),
           ),
         );
-      } else {
+
+      case OuterStop(:final destination, :final fromColdTap):
+        Widget shell(BuildContext _) => OuterShell(
+          destination: destination,
+          fromColdTap: fromColdTap,
+          vault: planner.vault,
+          sensor: planner.sensor,
+          chime: planner.chime,
+          identity: planner.identity,
+          nestBuilder: nest,
+        );
+
+        final invite =
+            planner.vault.inviteDue && await planner.chime.canInvite();
         if (!mounted) return;
-        Navigator.of(
-          context,
-        ).pushReplacement(MaterialPageRoute<void>(builder: portalBuilder));
-      }
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: invite
+                ? (_) => ChimeInvite(
+                    vault: planner.vault,
+                    chime: planner.chime,
+                    nextBuilder: shell,
+                  )
+                : shell,
+          ),
+        );
     }
+  }
+
+  Future<void> _enterGame() async {
+    await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+      DeviceOrientation.portraitUp,
+    ]);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (context, animation, secondary) => const RootTabScaffold(),
+        transitionsBuilder: (context, anim, secondary, child) =>
+            FadeTransition(opacity: anim, child: child),
+      ),
+    );
   }
 
   @override
@@ -221,7 +225,7 @@ class _LoadingScreenState extends State<LoadingScreen> {
                     ),
                   ),
                   SizedBox(height: isPortrait ? 12 : 8),
-                  _LoadingText(launching: _launching),
+                  _LoadingText(launching: _handingOff),
                   SizedBox(height: isPortrait ? 14 : 10),
                   _WoodProgressBar(target: _target),
                   SizedBox(height: isPortrait ? 24 : 8),

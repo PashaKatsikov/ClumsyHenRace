@@ -22,6 +22,7 @@ class Storage {
   static const _kSeenTutorial = 'seen_tutorial';
   static const _kGamesPlayed = 'games_played';
   static const _kTotalDeliveries = 'total_deliveries';
+  static const _kPlayerPortrait = 'player_portrait_path';
 
   int starsForLevel(int levelId) => _prefs.getInt('$_kStarsPrefix$levelId') ?? 0;
 
@@ -56,6 +57,13 @@ class Storage {
 
   Future<void> setHapticsEnabled(bool value) =>
       _prefs.setBool(_kHaptics, value);
+
+  /// Absolute path of the photo on the player card, or null when none is set.
+  String? get playerPortraitPath => _prefs.getString(_kPlayerPortrait);
+
+  Future<void> setPlayerPortraitPath(String? path) => path == null
+      ? _prefs.remove(_kPlayerPortrait)
+      : _prefs.setString(_kPlayerPortrait, path);
 
   bool get hasSeenTutorial => _prefs.getBool(_kSeenTutorial) ?? false;
 

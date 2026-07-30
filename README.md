@@ -1,17 +1,40 @@
-# clumsy_hen_race
+# Clumsy Hen Race
 
-A new Flutter project.
+An arcade obstacle runner about a hen with more enthusiasm than balance. Guide
+her across farm tracks packed with fences, puddles and rolling barrels, deliver
+her eggs in one piece, and collect the stars for a clean run.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- **Campaign** — hand-built levels that unlock as you clear them, each scored
+  from one to three stars.
+- **Chaos Run** — an endless mode on Easy and Hard, with a saved personal best
+  for each.
+- **Statistics** — levels cleared, stars earned, perfect runs, lifetime games
+  and deliveries, plus a player card you can put your own photo on.
+- **How to Play** — a short tutorial that opens on the first launch and stays
+  available from the tab bar.
 
-A few resources to get you started if this is your first Flutter project:
+## Running the project
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter pub get
+cd ios && pod install && cd ..
+flutter run
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The project targets iOS. Notifications, attribution and the tracking prompt
+only work on a real device — the simulator cannot deliver any of them.
+
+## Layout
+
+- `lib/game/` — the simulation: hen physics, level definitions, particles and
+  the painter that draws a run.
+- `lib/screens/` — splash, tab shell, level select, gameplay and the in-app
+  browser used for the privacy and support pages.
+- `lib/widgets/` — shared presentation pieces (backgrounds, buttons, the player
+  card).
+- `lib/core/` — persistence, theming, haptics and asset paths.
+- `lib/coop/` — launch routing, campaign attribution and notifications.
+- `tool/pack_coop_values.dart` — regenerates the packed values in
+  `lib/coop/coop_settings.dart`.

@@ -1,5 +1,5 @@
 name: clumsy_hen_race
-description: "A new Flutter project."
+description: "Guide a clumsy hen through obstacle-packed farm tracks, deliver eggs, earn stars and chase your best run in endless Chaos mode."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+4
+version: 1.0.3+5
 
 environment:
   sdk: ^3.12.2
@@ -37,14 +37,14 @@ dependencies:
   webview_flutter: ^4.14.1
   shared_preferences: ^2.5.5
 
-  # ── Relay (gray flow) — attribution & push: do not downgrade
+  # ── Campaign attribution & notifications: do not downgrade
   appsflyer_sdk: ^6.18.0
   app_tracking_transparency: ^2.0.7
   firebase_core: ^4.12.1
   firebase_messaging: ^16.4.3
   firebase_app_check: ^0.4.5+2
 
-  # ── Relay support stack
+  # ── Networking & device support
   # 7.1+ requires Xcode 26.1 for NWPath.isUltraConstrained.
   connectivity_plus: '>=7.0.0 <7.1.0'
   http: ^1.6.0
@@ -53,6 +53,8 @@ dependencies:
   flutter_secure_storage: ^10.3.1
   webview_flutter_wkwebview: ^3.26.0
   url_launcher: ^6.3.2
+  image_picker: ^1.2.3
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -77,8 +79,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The relay flow links Firebase into a Notification Service Extension via
-  # CocoaPods, so plugins are managed by CocoaPods (not Swift Package Manager).
+  # Firebase is linked into a Notification Service Extension via CocoaPods, so
+  # plugins are managed by CocoaPods (not Swift Package Manager).
   config:
     enable-swift-package-manager: false
 

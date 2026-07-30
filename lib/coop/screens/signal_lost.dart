@@ -1,28 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../infra/link_probe.dart';
+import '../wire/reach_sensor.dart';
 
-/// Offline screen. Retry re-runs the whole pipeline by pushing a fresh
-/// [retryBuilder] widget using THIS page's own (mounted) context — never a
-/// captured parent context, which would be defunct after pushReplacement.
-class NoLinkScreen extends StatefulWidget {
-  const NoLinkScreen({
+/// Shown whenever the pipeline or the shell cannot reach the network.
+///
+/// Retry rebuilds the next screen with THIS page's own context — capturing the
+/// parent's context in a closure would leave it defunct after the replacement
+/// and throw on the first tap.
+class SignalLostPage extends StatefulWidget {
+  const SignalLostPage({
     super.key,
-    required this.probe,
+    required this.sensor,
     required this.retryBuilder,
+    this.nestBuilder,
   });
 
-  final LinkProbe probe;
+  final ReachSensor sensor;
   final WidgetBuilder retryBuilder;
 
+  /// When provided, the player can drop into the native game instead of
+  /// waiting for the connection to come back.
+  final WidgetBuilder? nestBuilder;
+
   @override
-  State<NoLinkScreen> createState() => _NoLinkScreenState();
+  State<SignalLostPage> createState() => _SignalLostPageState();
 }
 
-class _NoLinkScreenState extends State<NoLinkScreen> {
-  bool _checking = false;
-  bool _stillOffline = false;
+class _SignalLostPageState extends State<SignalLostPage> {
+  static const String _portraitArt =
+      'assets/additional_assets/Vertical_Nowifi_Screen.webp';
+  static const String _landscapeArt =
+      'assets/additional_assets/Horizontal_Nowifi_Screen.webp';
+
+  bool _probing = false;
+  bool _showStillOffline = false;
 
   @override
   void initState() {
@@ -36,19 +48,21 @@ class _NoLinkScreenState extends State<NoLinkScreen> {
   }
 
   Future<void> _retry() async {
-    if (_checking) return;
+    if (_probing) return;
     HapticFeedback.lightImpact();
     setState(() {
-      _checking = true;
-      _stillOffline = false;
+      _probing = true;
+      _showStillOffline = false;
     });
-    bool online = false;
+
+    bool online;
     try {
-      online = await widget.probe.canReachNetwork();
+      online = await widget.sensor.reachable();
     } catch (_) {
       online = false;
     }
     if (!mounted) return;
+
     if (online) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: widget.retryBuilder),
@@ -56,24 +70,30 @@ class _NoLinkScreenState extends State<NoLinkScreen> {
       return;
     }
     setState(() {
-      _checking = false;
-      _stillOffline = true;
+      _probing = false;
+      _showStillOffline = true;
     });
+  }
+
+  Future<void> _playOffline() async {
+    final builder = widget.nestBuilder;
+    if (builder == null) return;
+    await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+      DeviceOrientation.portraitUp,
+    ]);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: builder),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final landscape = media.orientation == Orientation.landscape;
-    final background = landscape
-        ? 'assets/additional_assets/Horizontal_Nowifi_Screen.webp'
-        : 'assets/additional_assets/Vertical_Nowifi_Screen.webp';
-    final width = landscape
+    final wide = media.orientation == Orientation.landscape;
+    final buttonWidth = wide
         ? (media.size.width * 0.40).clamp(300.0, 520.0)
         : (media.size.width * 0.66).clamp(260.0, 420.0);
-    final height = landscape ? 70.0 : 74.0;
-    final align =
-        landscape ? const Alignment(0, 0.82) : const Alignment(0, 0.80);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -81,25 +101,26 @@ class _NoLinkScreenState extends State<NoLinkScreen> {
         fit: StackFit.expand,
         children: <Widget>[
           Image.asset(
-            background,
+            wide ? _landscapeArt : _portraitArt,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
           ),
           Align(
-            alignment: align,
+            alignment: Alignment(0, wide ? 0.82 : 0.80),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
-                _RetryButton(
-                  width: width,
-                  height: height,
-                  busy: _checking,
+                _StoneButton(
+                  width: buttonWidth,
+                  height: wide ? 70 : 74,
+                  label: 'Retry',
+                  icon: Icons.refresh_rounded,
+                  busy: _probing,
                   onTap: _retry,
                 ),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 180),
-                  child: _stillOffline
+                  child: _showStillOffline
                       ? const Padding(
                           padding: EdgeInsets.only(top: 12),
                           child: Text(
@@ -116,6 +137,25 @@ class _NoLinkScreenState extends State<NoLinkScreen> {
                         )
                       : const SizedBox.shrink(),
                 ),
+                if (widget.nestBuilder != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: _probing ? null : _playOffline,
+                    child: const Text(
+                      'Play offline',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        decoration: TextDecoration.underline,
+                        decorationColor: Colors.white70,
+                        shadows: <Shadow>[
+                          Shadow(color: Colors.black, blurRadius: 6),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -125,27 +165,34 @@ class _NoLinkScreenState extends State<NoLinkScreen> {
   }
 }
 
-class _RetryButton extends StatelessWidget {
-  const _RetryButton({
+class _StoneButton extends StatelessWidget {
+  const _StoneButton({
     required this.width,
     required this.height,
+    required this.label,
+    required this.icon,
     required this.busy,
     required this.onTap,
   });
 
   final double width;
   final double height;
+  final String label;
+  final IconData icon;
   final bool busy;
   final VoidCallback onTap;
 
+  static const Color _ink = Color(0xFF422014);
+
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(34);
     return SizedBox(
       width: width,
       height: height,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(34),
+          borderRadius: radius,
           gradient: const LinearGradient(
             colors: <Color>[Color(0xFFFFCC45), Color(0xFFFF762D)],
             begin: Alignment.topCenter,
@@ -153,13 +200,17 @@ class _RetryButton extends StatelessWidget {
           ),
           border: Border.all(color: const Color(0xFF61301C), width: 3),
           boxShadow: const <BoxShadow>[
-            BoxShadow(color: Colors.black45, blurRadius: 12, offset: Offset(0, 5)),
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 12,
+              offset: Offset(0, 5),
+            ),
           ],
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(34),
+            borderRadius: radius,
             onTap: busy ? null : onTap,
             child: Center(
               child: busy
@@ -167,23 +218,22 @@ class _RetryButton extends StatelessWidget {
                       dimension: 28,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.8,
-                        color: Color(0xFF422014),
+                        color: _ink,
                       ),
                     )
-                  : const Row(
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
-                        Icon(Icons.refresh_rounded,
-                            color: Color(0xFF422014), size: 28),
-                        SizedBox(width: 10),
+                        Icon(icon, color: _ink, size: 28),
+                        const SizedBox(width: 10),
                         Text(
-                          'Retry',
-                          style: TextStyle(
-                            color: Color(0xFF422014),
+                          label,
+                          style: const TextStyle(
+                            color: _ink,
                             fontSize: 23,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.8,
-                            height: 1.0,
+                            height: 1,
                           ),
                         ),
                       ],

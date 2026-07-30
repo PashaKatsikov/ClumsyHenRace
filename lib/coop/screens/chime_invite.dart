@@ -1,32 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../config/relay_config.dart';
-import '../infra/beacon_hub.dart';
-import '../infra/lane_store.dart';
+import '../wire/chime_center.dart';
+import '../wire/coop_vault.dart';
 
-/// Push opt-in screen shown once before the first portal entry. Accept triggers
-/// the system dialog; Skip sets a cooldown. Both then continue to [nextBuilder].
-class ConsentScreen extends StatefulWidget {
-  const ConsentScreen({
+/// In-app invite shown once before the OS notification prompt.
+///
+/// Accepting raises the system dialog; skipping (or a refusal) starts the
+/// cooldown. Either way the launch continues to [nextBuilder] — the invite is
+/// never a dead end.
+class ChimeInvite extends StatefulWidget {
+  const ChimeInvite({
     super.key,
-    required this.store,
-    required this.beacon,
+    required this.vault,
+    required this.chime,
     required this.nextBuilder,
-    this.onTokenReady,
   });
 
-  final LaneStore store;
-  final BeaconHub beacon;
+  final CoopVault vault;
+  final ChimeCenter chime;
   final WidgetBuilder nextBuilder;
-  final Future<void> Function(String token)? onTokenReady;
 
   @override
-  State<ConsentScreen> createState() => _ConsentScreenState();
+  State<ChimeInvite> createState() => _ChimeInviteState();
 }
 
-class _ConsentScreenState extends State<ConsentScreen> {
-  bool _working = false;
+class _ChimeInviteState extends State<ChimeInvite> {
+  static const String _portraitArt =
+      'assets/additional_assets/Vertical_Notifications_Screen.webp';
+  static const String _landscapeArt =
+      'assets/additional_assets/Horizontal_Notifications_Screen.webp';
+
+  bool _busy = false;
 
   @override
   void initState() {
@@ -40,51 +45,34 @@ class _ConsentScreenState extends State<ConsentScreen> {
   }
 
   Future<void> _accept() async {
-    if (_working) return;
-    setState(() => _working = true);
-    final granted = await widget.beacon.askPermission();
-    final token = widget.beacon.token;
-    if (granted && token != null && token.isNotEmpty) {
-      await widget.onTokenReady?.call(token);
-    }
-    if (!granted) await _snooze();
-    _continue();
+    if (_busy) return;
+    setState(() => _busy = true);
+    final granted = await widget.chime.requestPermission();
+    if (!granted) await widget.vault.snoozeInvite();
+    _advance();
   }
 
   Future<void> _skip() async {
-    if (_working) return;
-    setState(() => _working = true);
-    await _snooze();
-    _continue();
+    if (_busy) return;
+    setState(() => _busy = true);
+    await widget.vault.snoozeInvite();
+    _advance();
   }
 
-  Future<void> _snooze() {
-    final until = DateTime.now().millisecondsSinceEpoch ~/ 1000 +
-        RelayConfig.pushSnoozeSeconds;
-    return widget.store.snoozePushInvite(until);
-  }
-
-  void _continue() {
+  void _advance() {
     if (!mounted) return;
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute<void>(builder: widget.nextBuilder));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: widget.nextBuilder),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final landscape = media.orientation == Orientation.landscape;
-    final background = landscape
-        ? 'assets/additional_assets/Horizontal_Notifications_Screen.webp'
-        : 'assets/additional_assets/Vertical_Notifications_Screen.webp';
-    final width = landscape
+    final wide = media.orientation == Orientation.landscape;
+    final width = wide
         ? (media.size.width * 0.42).clamp(320.0, 560.0)
         : (media.size.width * 0.80).clamp(280.0, 440.0);
-    final acceptH = landscape ? 66.0 : 74.0;
-    final skipH = landscape ? 58.0 : 64.0;
-    final acceptFont = landscape ? 22.0 : 25.0;
-    final skipFont = landscape ? 20.0 : 22.0;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -92,32 +80,31 @@ class _ConsentScreenState extends State<ConsentScreen> {
         fit: StackFit.expand,
         children: <Widget>[
           Image.asset(
-            background,
+            wide ? _landscapeArt : _portraitArt,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
           ),
           Align(
-            alignment: Alignment(0, landscape ? 0.80 : 0.90),
+            alignment: Alignment(0, wide ? 0.80 : 0.90),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
-                _ConsentButton(
+                _InviteButton(
                   width: width,
-                  height: acceptH,
-                  fontSize: acceptFont,
+                  height: wide ? 66 : 74,
+                  fontSize: wide ? 22 : 25,
                   label: 'Accept',
-                  emphasized: true,
-                  busy: _working,
+                  primary: true,
+                  busy: _busy,
                   onTap: _accept,
                 ),
-                SizedBox(height: landscape ? 12 : 16),
-                _ConsentButton(
+                SizedBox(height: wide ? 12 : 16),
+                _InviteButton(
                   width: width * 0.9,
-                  height: skipH,
-                  fontSize: skipFont,
+                  height: wide ? 58 : 64,
+                  fontSize: wide ? 20 : 22,
                   label: 'Skip',
-                  emphasized: false,
+                  primary: false,
                   busy: false,
                   onTap: _skip,
                 ),
@@ -130,13 +117,13 @@ class _ConsentScreenState extends State<ConsentScreen> {
   }
 }
 
-class _ConsentButton extends StatelessWidget {
-  const _ConsentButton({
+class _InviteButton extends StatelessWidget {
+  const _InviteButton({
     required this.width,
     required this.height,
     required this.fontSize,
     required this.label,
-    required this.emphasized,
+    required this.primary,
     required this.busy,
     required this.onTap,
   });
@@ -145,35 +132,46 @@ class _ConsentButton extends StatelessWidget {
   final double height;
   final double fontSize;
   final String label;
-  final bool emphasized;
+  final bool primary;
   final bool busy;
   final VoidCallback onTap;
 
+  static const List<Color> _primaryFill = <Color>[
+    Color(0xFFFFCF4A),
+    Color(0xFFFF7D2C),
+  ];
+  static const List<Color> _secondaryFill = <Color>[
+    Color(0xFFFFA63D),
+    Color(0xFFD94A2A),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final radius = height / 2;
+    final radius = BorderRadius.circular(height / 2);
     return SizedBox(
       width: width,
       height: height,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: radius,
           gradient: LinearGradient(
-            colors: emphasized
-                ? const <Color>[Color(0xFFFFCF4A), Color(0xFFFF7D2C)]
-                : const <Color>[Color(0xFFFFA63D), Color(0xFFD94A2A)],
+            colors: primary ? _primaryFill : _secondaryFill,
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
           border: Border.all(color: const Color(0xFF6E301B), width: 3),
           boxShadow: const <BoxShadow>[
-            BoxShadow(color: Colors.black45, blurRadius: 12, offset: Offset(0, 5)),
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 12,
+              offset: Offset(0, 5),
+            ),
           ],
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: radius,
             onTap: busy ? null : onTap,
             child: Center(
               child: busy
@@ -192,7 +190,7 @@ class _ConsentButton extends StatelessWidget {
                         fontSize: fontSize,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.6,
-                        height: 1.0,
+                        height: 1,
                       ),
                     ),
             ),

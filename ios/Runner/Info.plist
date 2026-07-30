@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>clumsy_hen_race</string>
+	<string>Clumsy Hen Race</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -30,8 +30,6 @@
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>https</string>
-		<string>http</string>
 		<string>tel</string>
 		<string>mailto</string>
 	</array>
@@ -41,9 +39,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Clumsy Hen Race uses the camera when you choose to add a photo to your player profile.</string>
+	<string>Clumsy Hen Race opens the camera when you take a photo for your player card in Statistics.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Clumsy Hen Race lets you pick an image to personalize your player profile.</string>
+	<string>Clumsy Hen Race opens your library when you pick a photo for your player card in Statistics.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Your device identifier helps us understand which Clumsy Hen Race campaigns bring players to the game.</string>
 	<key>UIBackgroundModes</key>
