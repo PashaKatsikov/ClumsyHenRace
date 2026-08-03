@@ -5,7 +5,12 @@
 	<key>NSPrivacyTracking</key>
 	<true/>
 	<key>NSPrivacyTrackingDomains</key>
-	<array/>
+	<array>
+		<string>att.attr.appsflyersdk.com</string>
+		<string>att.launches.appsflyersdk.com</string>
+		<string>att.conversions.appsflyersdk.com</string>
+		<string>att.dlsdk.appsflyersdk.com</string>
+	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>
